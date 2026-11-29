@@ -555,6 +555,7 @@ table.tbl tr.now td{color:var(--accent)}
       <div id="nt-opts" hidden>
         <div class="nt-row"><label><input type="checkbox" id="nt-catat"> Catat penjualan harian</label><input type="time" id="nt-catat-jam" aria-label="Jam pengingat catat penjualan"></div>
         <div class="nt-row"><label><input type="checkbox" id="nt-tutup"> Laporan segera ditutup</label><select id="nt-tutup-m" aria-label="Berapa lama sebelum laporan ditutup"><option value="15">15 menit lagi</option><option value="30">30 menit lagi</option><option value="60">1 jam lagi</option></select></div>
+        <div class="nt-row"><label><input type="checkbox" id="nt-selesai"> Ringkasan laba di jam tutup</label></div>
         <div class="nt-row"><label><input type="checkbox" id="nt-ang"> Anggaran hampir habis</label><select id="nt-ang-p" aria-label="Batas persen anggaran"><option value="70">Di 70%</option><option value="80">Di 80%</option><option value="90">Di 90%</option></select></div>
         <div class="nt-row"><label><input type="checkbox" id="nt-tag"> Tagihan jatuh tempo</label><select id="nt-tag-h" aria-label="Kapan diingatkan"><option value="0">Hari H</option><option value="1">1 hari lagi</option><option value="3">3 hari lagi</option></select></div>
         <h3 class="nt-h">Tagihan rutin</h3>
@@ -826,7 +827,7 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 <style id="admin-css">.ad-tools{display:flex;gap:8px;margin:0 0 6px}.ad-tools input{flex:1}.ad-tools select{width:auto;flex-shrink:0}</style>
 <style id="notif-css">
 .nt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
-.nt-row label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-weight:600;cursor:pointer}
+.nt-row label{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;flex:1;min-width:0;font-weight:600;font-size:.95rem;text-transform:none;letter-spacing:0;text-align:left;cursor:pointer}
 .nt-row input[type=checkbox]{width:20px;height:20px;flex-shrink:0;accent-color:var(--accent)}
 .nt-row input[type=time],.nt-row select{width:auto;flex-shrink:0}
 .nt-h{margin:16px 0 6px;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
@@ -990,7 +991,7 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     o.bills = o.bills || [];
     var nt = o.set.notif = o.set.notif || {};
     nt.catat = nt.catat || {on:true, jam:"18:00"}; nt.tutup = nt.tutup || {on:true, menit:30};
-    nt.anggaran = nt.anggaran || {on:true, persen:80}; nt.tagihan = nt.tagihan || {on:true, hari:1};
+    nt.anggaran = nt.anggaran || {on:true, persen:80}; nt.tagihan = nt.tagihan || {on:true, hari:1}; nt.selesai = nt.selesai || {on:true};
     return o;
   }
   function load(){
@@ -2027,7 +2028,9 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     var st = prStats(state.pribadi.filter(function(x){ return x.date.slice(0, 7) === bln; })), real = {};
     st.kat.forEach(function(x){ real[x.k] = x.v; });
     var ang = state.kat.keluar.filter(function(k){ return k.anggaran > 0; }).map(function(k){ return {k:k.nama, p:Math.round((real[k.nama] || 0) / k.anggaran * 100)}; }).filter(function(x){ return x.p >= 70; });
-    return {lastSale:lastSale, jamTutup:state.set.jam || "22:00", anggaran:ang, tagihan:state.bills.map(function(b){ return {n:b.n, j:b.j, t:b.t}; })};
+    var rep = buildReport(hari).es, nyata = state.es.sales.concat(state.es.biaya).some(function(x){ return x.date === hari && !x.s; });
+    return {lastSale:lastSale, jamTutup:state.set.jam || "22:00", anggaran:ang, tagihan:state.bills.map(function(b){ return {n:b.n, j:b.j, t:b.t}; }),
+      hari:hari, nyata:nyata, omzet:Math.round(rep.omzet), bersih:Math.round(rep.bersih), qty:rep.qty, dompet:state.set.transfer ? dompetTujuan() : ""};
   }
   function pushSync(){
     if(!NT.sub || !cloud.pushUpsert || !cloud.uid()) return Promise.resolve();
@@ -2048,6 +2051,7 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     $("nt-aktif").hidden = aktif || !ntDidukung() || ntIosBelumPasang() || Notification.permission === "denied";
     $("nt-opts").hidden = !aktif;
     $("nt-catat").checked = !!n.catat.on; $("nt-catat-jam").value = n.catat.jam;
+    $("nt-selesai").checked = !!n.selesai.on;
     $("nt-tutup").checked = !!n.tutup.on; $("nt-tutup-m").value = String(n.tutup.menit);
     $("nt-ang").checked = !!n.anggaran.on; $("nt-ang-p").value = String(n.anggaran.persen);
     $("nt-tag").checked = !!n.tagihan.on; $("nt-tag-h").value = String(n.tagihan.hari);
@@ -2080,13 +2084,14 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
   $("nt-off").addEventListener("click", function(){ window.ntLepas().then(function(){ toast("Notifikasi dimatikan di perangkat ini."); ntRender(); }); });
   $("nt-tes").addEventListener("click", function(){
     cloud.token().then(function(t){ return fetch("/.netlify/functions/push-test", {method:"POST", headers:{Authorization:"Bearer " + t}}); })
-      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw new Error(j.error || "Gagal mengirim tes"); toast("Tes dikirim, cek notifikasimu."); }); })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw new Error(j.error || (r.status === 404 || r.status === 502 ? "Fungsi push-test belum aktif di Netlify (kode " + r.status + ")." : "Gagal mengirim tes (kode " + r.status + ").")); toast("Tes dikirim, cek notifikasimu."); }); })
       .catch(function(e){ toast(e.message); });
   });
   $("nt-opts").addEventListener("change", function(){
     var n = state.set.notif;
     n.catat = {on:$("nt-catat").checked, jam:$("nt-catat-jam").value || "18:00"};
     n.tutup = {on:$("nt-tutup").checked, menit:+$("nt-tutup-m").value};
+    n.selesai = {on:$("nt-selesai").checked};
     n.anggaran = {on:$("nt-ang").checked, persen:+$("nt-ang-p").value};
     n.tagihan = {on:$("nt-tag").checked, hari:+$("nt-tag-h").value};
     save();
