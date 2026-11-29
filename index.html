@@ -548,6 +548,22 @@ table.tbl tr.now td{color:var(--accent)}
       </div>
       <div id="lap-riwayat"></div>
     </div>
+    <div class="card" id="nt-card">
+      <h2>Pengingat</h2>
+      <p class="hint" id="nt-status" style="margin:0 0 10px"></p>
+      <button class="btn" type="button" id="nt-aktif" hidden>Aktifkan notifikasi</button>
+      <div id="nt-opts" hidden>
+        <div class="nt-row"><label><input type="checkbox" id="nt-catat"> Catat penjualan harian</label><input type="time" id="nt-catat-jam" aria-label="Jam pengingat catat penjualan"></div>
+        <div class="nt-row"><label><input type="checkbox" id="nt-tutup"> Laporan segera ditutup</label><select id="nt-tutup-m" aria-label="Berapa lama sebelum laporan ditutup"><option value="15">15 menit lagi</option><option value="30">30 menit lagi</option><option value="60">1 jam lagi</option></select></div>
+        <div class="nt-row"><label><input type="checkbox" id="nt-ang"> Anggaran hampir habis</label><select id="nt-ang-p" aria-label="Batas persen anggaran"><option value="70">Di 70%</option><option value="80">Di 80%</option><option value="90">Di 90%</option></select></div>
+        <div class="nt-row"><label><input type="checkbox" id="nt-tag"> Tagihan jatuh tempo</label><select id="nt-tag-h" aria-label="Kapan diingatkan"><option value="0">Hari H</option><option value="1">1 hari lagi</option><option value="3">3 hari lagi</option></select></div>
+        <h3 class="nt-h">Tagihan rutin</h3>
+        <div id="nt-bills"></div>
+        <div class="nt-add"><input id="nt-bn" placeholder="Nama (mis. Listrik)" maxlength="40" aria-label="Nama tagihan"><input id="nt-bj" type="number" inputmode="numeric" min="0" placeholder="Jumlah" aria-label="Jumlah tagihan"><input id="nt-bt" type="number" inputmode="numeric" min="1" max="31" placeholder="Tgl" aria-label="Tanggal jatuh tempo"><button class="btn" type="button" id="nt-badd">Tambah</button></div>
+        <div class="nt-act"><button class="btn" type="button" id="nt-tes">Kirim notifikasi tes</button><button class="btn" type="button" id="nt-off">Matikan di perangkat ini</button></div>
+        <p class="hint">Pengingat dikirim dari server, jadi tetap bunyi walau aplikasi tertutup. Setiap perangkat perlu diaktifkan sendiri.</p>
+      </div>
+    </div>
     <div class="card">
       <h2>Keamanan</h2>
       <p class="hint">PIN menutup layar saat aplikasi dibuka kembali atau ditinggal lebih dari 1 menit. PIN ini hanya penutup layar, bukan enkripsi. Data tetap aman tersimpan di akun kamu.</p>
@@ -808,6 +824,18 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 @media (prefers-reduced-motion:reduce){.au-fc,.au-tag.sw{animation:none}}
 </style>
 <style id="admin-css">.ad-tools{display:flex;gap:8px;margin:0 0 6px}.ad-tools input{flex:1}.ad-tools select{width:auto;flex-shrink:0}</style>
+<style id="notif-css">
+.nt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.nt-row label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-weight:600;cursor:pointer}
+.nt-row input[type=checkbox]{width:20px;height:20px;flex-shrink:0;accent-color:var(--accent)}
+.nt-row input[type=time],.nt-row select{width:auto;flex-shrink:0}
+.nt-h{margin:16px 0 6px;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.nt-bill{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.nt-bill div{flex:1;min-width:0}.nt-bill small{display:block;color:var(--muted)}
+.nt-add{display:grid;grid-template-columns:1fr 1fr 64px;gap:8px;margin:8px 0}
+.nt-add input:first-child{grid-column:1/4}.nt-add .btn{grid-column:1/4}
+.nt-act{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+</style>
 <div id="auth"><div class="au-card">
 <div class="au-hero">
   <i class="au-c1" aria-hidden="true"></i><i class="au-c2" aria-hidden="true"></i>
@@ -959,6 +987,10 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     o.set.dompetTransfer = o.set.dompetTransfer || "";
     o.set.filter = o.set.filter || "semua";
     o.set.rn = o.set.rn || {}; o.set.rn.income = +o.set.rn.income || 0; o.set.rn.tabungan = +o.set.rn.tabungan || 0; o.set.rn.goals = o.set.rn.goals || [];
+    o.bills = o.bills || [];
+    var nt = o.set.notif = o.set.notif || {};
+    nt.catat = nt.catat || {on:true, jam:"18:00"}; nt.tutup = nt.tutup || {on:true, menit:30};
+    nt.anggaran = nt.anggaran || {on:true, persen:80}; nt.tagihan = nt.tagihan || {on:true, hari:1};
     return o;
   }
   function load(){
@@ -970,7 +1002,7 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
   }
   var state = load();
   function namaUsaha(){ return ((state.set && state.set.usaha) || "").trim() || "Usaha"; }
-  function save(){ _awal = null; try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} jadwalCloud(); }
+  function save(){ _awal = null; try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} jadwalCloud(); pushSyncSoon(); }
 
   /* ---------- Hari laporan (tutup buku jam 22.00 dst.) ---------- */
   function cutoffMin(){ var p = (state.set.jam || "22:00").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }
@@ -1980,6 +2012,98 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     tag(); if(!reduce) tm = setInterval(tag, 3000); hitung();
   })();
 
+  /* ---------- Pengingat push ---------- */
+  var NT = {sub:null, t:null};
+  function ntDidukung(){ return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+  function ntIosBelumPasang(){ return /iphone|ipad|ipod/i.test(navigator.userAgent) && !pwSudah(); }
+  function b64ToU8(b){
+    var p = "=".repeat((4 - b.length % 4) % 4), s = atob((b + p).replace(/-/g, "+").replace(/_/g, "/")), a = new Uint8Array(s.length);
+    for(var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    return a;
+  }
+  function ntSummary(){
+    var hari = hariLaporan(), bln = hari.slice(0, 7);
+    var lastSale = state.es.sales.reduce(function(m, x){ return !x.s && x.date > m ? x.date : m; }, "");
+    var st = prStats(state.pribadi.filter(function(x){ return x.date.slice(0, 7) === bln; })), real = {};
+    st.kat.forEach(function(x){ real[x.k] = x.v; });
+    var ang = state.kat.keluar.filter(function(k){ return k.anggaran > 0; }).map(function(k){ return {k:k.nama, p:Math.round((real[k.nama] || 0) / k.anggaran * 100)}; }).filter(function(x){ return x.p >= 70; });
+    return {lastSale:lastSale, jamTutup:state.set.jam || "22:00", anggaran:ang, tagihan:state.bills.map(function(b){ return {n:b.n, j:b.j, t:b.t}; })};
+  }
+  function pushSync(){
+    if(!NT.sub || !cloud.pushUpsert || !cloud.uid()) return Promise.resolve();
+    var k = NT.sub.toJSON().keys || {}, tz = "Asia/Jakarta";
+    try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; }catch(e){}
+    return cloud.pushUpsert({user_id:cloud.uid(), endpoint:NT.sub.endpoint, p256dh:k.p256dh, auth:k.auth, tz:tz, prefs:state.set.notif, summary:ntSummary(), updated_at:new Date().toISOString()})
+      .then(function(r){ if(r && r.error) throw new Error(r.error.message); });
+  }
+  function pushSyncSoon(){ if(!NT.sub) return; clearTimeout(NT.t); NT.t = setTimeout(function(){ pushSync().catch(function(){}); }, 4000); }
+  function ntRender(){
+    var el = $("nt-status"); if(!el) return;
+    var n = state.set.notif, aktif = !!NT.sub, pesan;
+    if(!ntDidukung()) pesan = ntIosBelumPasang() ? "Di iPhone, pasang Kaskit ke layar utama dulu (Bagikan, lalu Tambah ke Layar Utama), kemudian buka dari sana." : "Browser ini belum mendukung notifikasi.";
+    else if(ntIosBelumPasang()) pesan = "Di iPhone, pasang Kaskit ke layar utama dulu (Bagikan, lalu Tambah ke Layar Utama), kemudian buka dari sana.";
+    else if(Notification.permission === "denied") pesan = "Notifikasi diblokir. Izinkan lewat pengaturan situs di browser, lalu muat ulang.";
+    else pesan = aktif ? "Aktif di perangkat ini." : "Belum aktif. Nyalakan supaya kamu diingatkan walau aplikasi tertutup.";
+    el.textContent = pesan;
+    $("nt-aktif").hidden = aktif || !ntDidukung() || ntIosBelumPasang() || Notification.permission === "denied";
+    $("nt-opts").hidden = !aktif;
+    $("nt-catat").checked = !!n.catat.on; $("nt-catat-jam").value = n.catat.jam;
+    $("nt-tutup").checked = !!n.tutup.on; $("nt-tutup-m").value = String(n.tutup.menit);
+    $("nt-ang").checked = !!n.anggaran.on; $("nt-ang-p").value = String(n.anggaran.persen);
+    $("nt-tag").checked = !!n.tagihan.on; $("nt-tag-h").value = String(n.tagihan.hari);
+    $("nt-bills").innerHTML = state.bills.length ? state.bills.map(function(b){
+      return '<div class="nt-bill"><div><b>' + esc(b.n) + '</b><small>Tiap tanggal ' + b.t + (b.j ? " · " + fmt(b.j) : "") + '</small></div><button class="btn" type="button" data-bdel="' + esc(b.id) + '">Hapus</button></div>';
+    }).join("") : '<p class="hint" style="margin:0">Belum ada tagihan. Tambahkan listrik, internet, cicilan, dan sebagainya.</p>';
+  }
+  function ntInit(){
+    if(!ntDidukung()){ ntRender(); return; }
+    navigator.serviceWorker.ready.then(function(reg){ return reg.pushManager.getSubscription(); }).then(function(sub){
+      NT.sub = sub; ntRender(); if(sub) pushSync().catch(function(){});
+    }).catch(function(){ ntRender(); });
+  }
+  window.ntLepas = function(){
+    if(!NT.sub) return Promise.resolve();
+    var sub = NT.sub, ep = sub.endpoint; NT.sub = null;
+    return Promise.resolve(cloud.pushDelete(ep)).catch(function(){}).then(function(){ return sub.unsubscribe(); });
+  };
+  $("nt-aktif").addEventListener("click", function(){
+    fetch("/.netlify/functions/push-config").then(function(r){ return r.ok ? r.json() : {}; }, function(){ return {}; }).then(function(c){
+      if(!c.publicKey){ toast("Server notifikasi belum dikonfigurasi di Netlify."); throw 0; }
+      return Notification.requestPermission().then(function(p){
+        if(p !== "granted"){ ntRender(); throw 0; }
+        return navigator.serviceWorker.ready;
+      }).then(function(reg){ return reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64ToU8(c.publicKey)}); });
+    }).then(function(sub){ NT.sub = sub; return pushSync(); })
+      .then(function(){ toast("Notifikasi aktif."); ntRender(); })
+      .catch(function(e){ if(e) toast(e.message && /push_subs/.test(e.message) ? "Tabel push_subs belum dibuat di Supabase." : "Gagal mengaktifkan notifikasi."); ntRender(); });
+  });
+  $("nt-off").addEventListener("click", function(){ window.ntLepas().then(function(){ toast("Notifikasi dimatikan di perangkat ini."); ntRender(); }); });
+  $("nt-tes").addEventListener("click", function(){
+    cloud.token().then(function(t){ return fetch("/.netlify/functions/push-test", {method:"POST", headers:{Authorization:"Bearer " + t}}); })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw new Error(j.error || "Gagal mengirim tes"); toast("Tes dikirim, cek notifikasimu."); }); })
+      .catch(function(e){ toast(e.message); });
+  });
+  $("nt-opts").addEventListener("change", function(){
+    var n = state.set.notif;
+    n.catat = {on:$("nt-catat").checked, jam:$("nt-catat-jam").value || "18:00"};
+    n.tutup = {on:$("nt-tutup").checked, menit:+$("nt-tutup-m").value};
+    n.anggaran = {on:$("nt-ang").checked, persen:+$("nt-ang-p").value};
+    n.tagihan = {on:$("nt-tag").checked, hari:+$("nt-tag-h").value};
+    save();
+  });
+  $("nt-badd").addEventListener("click", function(){
+    var nm = $("nt-bn").value.trim(), j = +$("nt-bj").value || 0, t = Math.round(+$("nt-bt").value);
+    if(!nm){ toast("Isi nama tagihan."); return; }
+    if(!(t >= 1 && t <= 31)){ toast("Tanggal jatuh tempo 1 sampai 31."); return; }
+    state.bills.push({id:uid(), n:nm, j:j, t:t}); save(); ntRender();
+    $("nt-bn").value = ""; $("nt-bj").value = ""; $("nt-bt").value = "";
+  });
+  $("nt-bills").addEventListener("click", function(e){
+    var b = e.target.closest("[data-bdel]"); if(!b) return;
+    var id = b.getAttribute("data-bdel");
+    state.bills = state.bills.filter(function(x){ return x.id !== id; }); save(); ntRender();
+  });
+
   var _indT;
   window.addEventListener("resize", function(){
     clearTimeout(_indT);
@@ -2187,7 +2311,7 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
   var cloud = {col:null, last:{}, timer:null, busy:false, dirty:false};
   function setStatus(t, cls){ var el = $("sync-status"); if(el){ el.textContent = t; el.className = "sync " + (cls || ""); } }
   function toChunks(st){
-    var ch = {core:{es:{produk:st.es.produk, tetap:st.es.tetap}, kat:st.kat, dompet:st.dompet, set:st.set}};
+    var ch = {core:{es:{produk:st.es.produk, tetap:st.es.tetap}, kat:st.kat, dompet:st.dompet, set:st.set, bills:st.bills || []}};
     function m(d){ var k = "m-" + d.slice(0, 7); return ch[k] || (ch[k] = {sales:[], biaya:[], pribadi:[], laporan:{}}); }
     st.es.sales.forEach(function(x){ m(x.date).sales.push(x); });
     st.es.biaya.forEach(function(x){ m(x.date).biaya.push(x); });
@@ -2197,7 +2321,7 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
   }
   function fromChunks(map){
     var c = map.core; if(!c || !c.es || !c.kat) return null;
-    var o = {es:{produk:c.es.produk || [], tetap:c.es.tetap || [], sales:[], biaya:[]}, kat:c.kat, dompet:c.dompet || [], pribadi:[], laporan:{}, set:c.set || {}};
+    var o = {es:{produk:c.es.produk || [], tetap:c.es.tetap || [], sales:[], biaya:[]}, kat:c.kat, dompet:c.dompet || [], pribadi:[], laporan:{}, set:c.set || {}, bills:c.bills || []};
     Object.keys(map).forEach(function(id){
       if(id.indexOf("m-") !== 0) return;
       var d = map[id];
@@ -2284,7 +2408,7 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
             setStatus("Tersimpan", "ok");
             if(state.set.pin && $("kunci").hidden) kunci();
           } else { flushCloud(); }
-          welcomeCek(u.id, namaSapa); hrInit(u.id, namaSapa);
+          welcomeCek(u.id, namaSapa); hrInit(u.id, namaSapa); ntInit();
         }).catch(function(){ cloud.col = null; setStatus("Cloud belum terjangkau, memakai data perangkat", "bad"); });
       });
     }
@@ -2341,9 +2465,13 @@ body.adm .fab{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     $("am-out").onclick = function(){
       menu(false);
       tanya("Keluar dari akun?", "Data kamu tetap aman di cloud.", "Keluar", function(){
-        SB.auth.signOut().then(function(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-owner"); sessionStorage.setItem("bk-out", "1"); }catch(e){} location.reload(); });
+        (window.ntLepas ? window.ntLepas() : Promise.resolve()).catch(function(){}).then(function(){ return SB.auth.signOut(); }).then(function(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-owner"); sessionStorage.setItem("bk-out", "1"); }catch(e){} location.reload(); });
       });
     };
+    cloud.uid = function(){ return started; };
+    cloud.token = function(){ return SB.auth.getSession().then(function(r){ return r.data.session.access_token; }); };
+    cloud.pushUpsert = function(row){ return SB.from("push_subs").upsert(row, {onConflict:"endpoint"}); };
+    cloud.pushDelete = function(ep){ return SB.from("push_subs").delete().eq("endpoint", ep); };
     cloud.adRender = function(){
       var all = cloud.adData || [], box = $("ad-list"), own = cloud.role === "owner";
       var q = ($("ad-q").value || "").trim().toLowerCase(), f = $("ad-f").value;
