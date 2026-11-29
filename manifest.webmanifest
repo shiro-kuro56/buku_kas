@@ -1,6 +1,6 @@
 {
-  "name": "Buku Kas Saya",
-  "short_name": "Buku Kas",
+  "name": "Kaskit - Kas Kita",
+  "short_name": "Kaskit",
   "lang": "id",
   "start_url": "./index.html",
   "scope": "./",
